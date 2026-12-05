@@ -1,4 +1,4 @@
-# Core Deep Learning & Hugging Face
+﻿# Core Deep Learning & Hugging Face
 torch>=2.2.0
 torchvision>=0.17.0
 transformers>=4.45.0
@@ -18,3 +18,10 @@ pypdfium2>=4.30.0
 # Fine-tuning & Datasets
 datasets>=2.19.0
 trl>=0.8.0
+
+# Schema Validation
+jsonschema>=4.20.0
+
+# Stage 2B OCR (ISSUE-010). For GPU use paddlepaddle-gpu instead - see README
+paddlepaddle>=3.3.0
+paddleocr>=3.0.0

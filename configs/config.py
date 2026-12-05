@@ -1,4 +1,4 @@
-"""
+﻿"""
 Project Configuration
 Contains standard settings for Stage 1 (Preprocessing) and Stage 2A (Qwen2-VL Inference).
 """
@@ -21,7 +21,7 @@ USE_4BIT_QUANTIZATION = True
 # Maximum number of retries if the VLM returns invalid JSON
 MAX_PARSE_RETRIES = 2
 
-# Strict UI Element Type Vocabulary
+# Strict UI Element Type Vocabulary (26 types, synced with docs/schemas/ui_tree.schema.json)
 UI_TYPE_VOCABULARY = [
     "container",
     "card",
@@ -40,5 +40,60 @@ UI_TYPE_VOCABULARY = [
     "divider",
     "badge",
     "link",
-    "text_block"
+    "text_block",
+    "section",
+    "header",
+    "footer",
+    "form",
+    "list",
+    "table",
+    "select",
+    "textarea"
 ]
+
+
+# Schema contract version (synced with docs/schemas/ui_tree.schema.json)
+SCHEMA_VERSION = "1.0.0"
+
+# --- Stage 2B: OCR -----------------------------------------------------------
+# Keep OCR regions with confidence >= this value (ISSUE-010).
+CONFIDENCE_THRESHOLD_OCR = 0.6
+
+# --- Stage 3: Spatial fusion -------------------------------------------------
+# IoU >= this value assigns an OCR region to a VLM element (spec 2.2, Stage 3).
+IOU_ASSIGNMENT_THRESHOLD = 0.5
+# An OCR region whose best IoU is below this becomes an orphaned text node.
+IOU_ORPHAN_THRESHOLD = 0.3
+# If the top-two IoUs differ by <= this margin, prefer the smaller element.
+IOU_AMBIGUITY_MARGIN = 0.05
+# OCR regions in one element with Y-centre variance below this (px) are one line.
+TEXT_SAME_LINE_Y_TOLERANCE_PX = 5
+
+# --- Stage 4: Containment ----------------------------------------------------
+# intersection / child_area >= this assigns a parent.
+# PROVISIONAL: final value comes from the RICO grid search (UQ-03 / ISSUE-016).
+CONTAINMENT_THRESHOLD = 0.8
+
+# --- Stage 5: Layout ---------------------------------------------------------
+# Gap label cut-offs in px: < 4 "none", < 12 "small", < 28 "medium", else "large".
+# PROVISIONAL: calibrated on RICO (UQ-04 / ISSUE-019).
+GAP_THRESHOLDS_PX = (4, 12, 28)
+# Coefficient-of-variation cut-off for row/column classification (ISSUE-017).
+DIRECTION_CV_THRESHOLD = 0.3
+
+# Semantic label vocabularies (synced with docs/schemas/ui_tree.schema.json)
+MODALITY_VOCABULARY = ("screenshot", "wireframe", "sketch")
+DIRECTION_VOCABULARY = ("row", "column", "grid", "none")
+GAP_VOCABULARY = ("none", "small", "medium", "large")
+ALIGN_VOCABULARY = ("start", "center", "end", "stretch")
+JUSTIFY_VOCABULARY = ("start", "center", "end", "between")
+
+# --- Stage 2A: remote inference (optional) -----------------------------------
+# Off by default: Stage 2A loads Qwen2-VL locally with transformers.
+# When True, Stage 2A sends the image and prompt to a hosted Gradio Space
+# (for example a free Hugging Face ZeroGPU Space) instead of loading the model.
+STAGE2A_REMOTE_ENABLED = False
+STAGE2A_REMOTE_SPACE = "GanymedeNil/Qwen2-VL-7B"
+STAGE2A_REMOTE_API_NAME = "/run_example"
+STAGE2A_REMOTE_IMAGE_PARAM = "image"
+STAGE2A_REMOTE_TEXT_PARAM = "text_input"
