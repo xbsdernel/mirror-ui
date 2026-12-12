@@ -135,7 +135,7 @@ This project builds an end-to-end system that takes a raw UI image (screenshot, 
 **Responsibility:** Define, write, and commit the full UIR JSON schema including every field, every allowed type label, every allowed semantic label, and the coordinate convention.
 
 **Scope:**
-- Define the complete set of allowed `type` values: `container`, `card`, `button`, `input`, `image`, `icon`, `navbar`, `sidebar`, `modal`, `tab`, `checkbox`, `radio`, `switch`, `avatar`, `divider`, `badge`, `link`, `text_block`.
+- Define the complete set of allowed `type` values (26 types): `container`, `card`, `button`, `input`, `image`, `icon`, `navbar`, `sidebar`, `modal`, `tab`, `checkbox`, `radio`, `switch`, `avatar`, `divider`, `badge`, `link`, `text_block`, `section`, `header`, `footer`, `form`, `list`, `table`, `select`, `textarea`.
 - Define every node field: `id`, `type`, `bounds` (`x`, `y`, `w`, `h` in original pixel space), `text`, `child_text_nodes`, `style_hints` (`background`, `border`, `rounded`, `shadow`), `direction`, `gap`, `align`, `justify`, `parent_id`, `children`, `repeated_pattern` (`is_repeated`, `instance_count`, `suggested_component_name`, `variable_props`).
 - Define allowed semantic labels: `direction` ∈ {`row`, `column`, `grid`, `none`}; `gap` ∈ {`none`, `small`, `medium`, `large`}; `align` ∈ {`start`, `center`, `end`, `stretch`}; `justify` ∈ {`start`, `center`, `end`, `between`}.
 - Specify coordinate convention: original pixel space (not normalized), top-left origin.
@@ -193,7 +193,7 @@ This project builds an end-to-end system that takes a raw UI image (screenshot, 
 
 **Scope:**
 - Confirm and finalize the directory structure: `configs/`, `src/`, `notebooks/`, `tests/`, `outputs/`, `docs/`, `tools/` (for Node scripts).
-- Update `src/types.py` dataclasses to include every field in the frozen UIR schema: add `text`, `child_text_nodes`, `direction`, `gap`, `align`, `justify`, `parent_id`, `children`, `repeated_pattern` fields to `UIElement`. Add `EnrichedUIElement`, `TextRegion`, and `UIRNode` classes.
+- Update `src/common/types.py` (re-exported via `src/types.py`) dataclasses to align with the frozen UIR schema: keep `UIElement` as the Stage 2A VLM output and add `TextRegion`, `EnrichedUIElement`, `RepeatedPattern`, and `UIRNode` (carrying all 13 schema fields).
 - Update `configs/config.py` with all configuration constants: vocabulary, resolution caps, IoU thresholds, containment threshold, gap label thresholds, max retries.
 - Ensure `requirements.txt` covers all Person 1 dependencies.
 - Write a `README.md` installation section with step-by-step setup (virtual environment, `pip install -r requirements.txt`).
@@ -233,11 +233,11 @@ This project builds an end-to-end system that takes a raw UI image (screenshot, 
 - Limit to first PDF page only (UQ-07 resolution).
 
 **Acceptance Criteria:**
-- [ ] A valid single-page PDF is rendered to a PIL Image at 150 DPI (verify via `image.size` proportional to 150 DPI scaling).
-- [ ] A JPEG with camera EXIF rotation is correctly oriented after loading.
-- [ ] A PNG loads without modification.
-- [ ] An unsupported file type (e.g., `.svg`) raises `ValueError` with a descriptive message.
-- [ ] All three PDF backends are tried in order; the test suite mocks each failure individually to verify fallback behavior.
+- [x] A valid single-page PDF is rendered to a PIL Image at 150 DPI (verify via `image.size` proportional to 150 DPI scaling).
+- [x] A JPEG with camera EXIF rotation is correctly oriented after loading.
+- [x] A PNG loads without modification.
+- [x] An unsupported file type (e.g., `.svg`) raises `ValueError` with a descriptive message.
+- [x] All three PDF backends are tried in order; the test suite mocks each failure individually to verify fallback behavior.
 
 ---
 
@@ -257,14 +257,14 @@ This project builds an end-to-end system that takes a raw UI image (screenshot, 
 - EXIF camera tag detection (`Make`, `Model`, `DateTimeOriginal`).
 - Background uniformity patch sampling heuristic (flat ratio > 0.35 → screenshot).
 - Color saturation / grayscale heuristic (color_diff < 8.0 → sketch).
-- Wireframe classification decision (see UQ-08 — for v1, wireframe falls under `screenshot`; this must be documented in code as a known limitation).
+- Wireframe classification (see UQ-08 — `detect_modality()` returns one of three labels: `screenshot`, `wireframe` or `sketch`).
 - `forced_input_type` override parameter support.
 
 **Acceptance Criteria:**
-- [ ] A clean browser screenshot is classified as `screenshot`.
-- [ ] A photograph of a hand-drawn sketch (provided as a test fixture) is classified as `sketch`.
-- [ ] A low-fidelity grayscale wireframe PNG is classified as `screenshot` (wireframe = screenshot for v1).
-- [ ] `forced_input_type="sketch"` overrides detection regardless of image content.
+- [x] A clean browser screenshot is classified as `screenshot`.
+- [x] A photograph of a hand-drawn sketch (provided as a test fixture) is classified as `sketch`.
+- [x] A low-fidelity grayscale wireframe PNG is classified as `wireframe` (three-way modality per UQ-08).
+- [x] `forced_input_type="sketch"` overrides detection regardless of image content.
 - [ ] Unit tests cover all three branches with actual test image fixtures committed to `tests/fixtures/`.
 
 ---
@@ -408,19 +408,21 @@ This project builds an end-to-end system that takes a raw UI image (screenshot, 
 **Responsibility:** Implement `extract_text_regions()` including PaddleOCR initialization, raw output parsing, polygon-to-AABB conversion, and confidence filtering.
 
 **Scope:**
-- PaddleOCR initialization (English model, angle classification on).
-- Raw output parsing: iterate over `result[0]`, each item is `[[polygon_4pts], [text, confidence]]`.
+- PaddleOCR initialization for **PaddleOCR 3.x** (`paddleocr>=3.0`, `paddlepaddle>=3.3`): `PaddleOCR(lang="en", use_textline_orientation=True, use_doc_orientation_classify=False, use_doc_unwarping=False)`.
+- Raw output parsing (3.x): call `ocr.predict(image_path)` and zip `rec_texts`, `rec_scores`, and `rec_polys` (4-point polygons).
 - Polygon to AABB: `x = min(pts[:, 0])`, `y = min(pts[:, 1])`, `w = max(pts[:, 0]) - x`, `h = max(pts[:, 1]) - y`.
-- Confidence threshold: discard regions with `confidence < 0.6`.
+- Confidence threshold: discard regions with `confidence < CONFIDENCE_THRESHOLD_OCR` (`0.6` in `configs/config.py`).
 - Do not normalize or modify text content — exact string preservation.
 - Return `List[TextRegion]` where `TextRegion` has `text: str`, `confidence: float`, `bounds: BoundingBox`.
 
 **Acceptance Criteria:**
-- [ ] Given a test PNG with two clearly rendered text strings, both are returned as `TextRegion` objects with exact text matches.
-- [ ] A `TextRegion` with mocked `confidence=0.55` is excluded from results.
-- [ ] A `TextRegion` with mocked `confidence=0.6` is included.
-- [ ] The AABB conversion for a rotated polygon correctly returns the min/max envelope.
-- [ ] Text content is not uppercased, lowercased, corrected, or modified in any way.
+- [x] Given a test PNG with two clearly rendered text strings, both are returned as `TextRegion` objects with exact text matches.
+- [x] A `TextRegion` with mocked `confidence=0.55` is excluded from results.
+- [x] A `TextRegion` with mocked `confidence=0.6` is included.
+- [x] Parsing is unit-tested with a mocked PaddleOCR 3.x result dict (`rec_texts`, `rec_scores`, `rec_polys`), including the empty-result case.
+- [x] `python -c "import cv2; print(cv2.__version__)"` succeeds after `pip install -r requirements.txt` (resolve any `opencv-python` vs. `opencv-contrib-python` conflict if `cv2` misbehaves).
+- [x] The AABB conversion for a rotated polygon correctly returns the min/max envelope.
+- [x] Text content is not uppercased, lowercased, corrected, or modified in any way.
 
 ---
 
@@ -441,9 +443,9 @@ This project builds an end-to-end system that takes a raw UI image (screenshot, 
 - Verify that Stage 2B reads from the same normalized PNG path as Stage 2A without any shared state.
 
 **Acceptance Criteria:**
-- [ ] Integration test with a screenshot fixture containing the word "Login" produces a `TextRegion` with `text == "Login"`.
-- [ ] Stage 2A and Stage 2B can be called in either order on the same `Stage1Result` with identical results each time (statelessness).
-- [ ] No test requires Stage 2A to have run before Stage 2B.
+- [x] Integration test with a screenshot fixture containing the word "Login" produces a `TextRegion` with `text == "Login"`.
+- [x] Stage 2A and Stage 2B can be called in either order on the same `Stage1Result` with identical results each time (statelessness).
+- [x] No test requires Stage 2A to have run before Stage 2B.
 
 ---
 
@@ -467,11 +469,12 @@ This project builds an end-to-end system that takes a raw UI image (screenshot, 
 **Responsibility:** Implement the pairwise IoU matrix and the four assignment rules.
 
 **Scope:**
+- Read thresholds from `configs/config.py` (`IOU_ASSIGNMENT_THRESHOLD`, `IOU_ORPHAN_THRESHOLD`, `IOU_AMBIGUITY_MARGIN`, `TEXT_SAME_LINE_Y_TOLERANCE_PX`).
 - Pairwise IoU calculation between all VLM elements and all OCR text regions (n×m matrix).
-- Rule 1: Single match (IoU > 0.5 with exactly one element) → assign as `text` field.
+- Rule 1: Single match (IoU ≥ 0.5 with exactly one element) → assign as `text` field.
 - Rule 2: Multiple OCR regions matched to one element → if Y center variance < 5px: concatenate left-to-right; otherwise: create `child_text_nodes` ordered by Y then X.
-- Rule 3: Ambiguous match (IoU > 0.5 with two or more elements) → assign to highest IoU element; if top two within 0.05, assign to smaller element (by area).
-- Rule 4: No match (no IoU > 0.3) → OCR region becomes orphaned text node with `type: "text"`.
+- Rule 3: Ambiguous match (IoU ≥ 0.5 with two or more elements) → assign to highest IoU element; if top two within 0.05, assign to smaller element (by area).
+- Rule 4: No match (no IoU > 0.3) → OCR region becomes orphaned text node with `type: "text_block"`.
 
 **Acceptance Criteria:**
 - [ ] A button VLM element that fully contains one OCR region (IoU ≈ 0.9) has its `text` set to the OCR region's string.
@@ -625,14 +628,15 @@ This project builds an end-to-end system that takes a raw UI image (screenshot, 
 **Responsibility:** Implement gap estimation, alignment classification, and justify classification.
 
 **Scope:**
-- **Gap:** Sort children by primary axis. Measure trailing-to-leading edge distance for each consecutive pair. Average all gaps. Map: 0–4px → `"none"`, 4–12px → `"small"`, 12–28px → `"medium"`, 28+px → `"large"` (pending UQ-04 calibration).
+- **Gap:** Sort children by primary axis. Measure trailing-to-leading edge distance for each consecutive pair. Average all gaps. Map using `GAP_THRESHOLDS_PX` in `configs/config.py`: 0–4px → `"none"`, 4–12px → `"small"`, 12–28px → `"medium"`, 28+px → `"large"` (pending UQ-04 calibration).
 - **Align (cross-axis):** Compute variance of top edges, center coordinates, bottom edges. Assign lowest-variance axis: top → `"start"`, center → `"center"`, bottom → `"end"`. Neither low → `"stretch"`.
 - **Justify (main-axis):** Measure std dev of gaps. Equal gaps → `"between"`. Clustered at start → `"start"`. Clustered at end → `"end"`. Centered → `"center"`.
 - Full DFS pass integrating all four layout properties.
 
 **Acceptance Criteria:**
 - [ ] Five buttons with 6px gaps → `gap = "small"`.
-- [ ] Five buttons with 24px gaps → `gap = "large"`.
+- [ ] Five buttons with 24px gaps → `gap = "medium"`.
+- [ ] Five buttons with 32px gaps → `gap = "large"`.
 - [ ] Three buttons with identical top edges → `align = "start"`.
 - [ ] Three buttons with identical centers → `align = "center"`.
 - [ ] Three buttons equally spaced between start and end → `justify = "between"`.
@@ -1490,4 +1494,4 @@ Phase 4 — Evaluation, Observability, Integration (Months 3–5)
 ### Known Limitations (Reported, Not Assumed Away)
 - **UQ-03, UQ-04:** Containment and gap calibration values unknown until ISSUE-016 and ISSUE-019 are run. Downstream acceptance criteria reference "confirmed threshold" rather than hard-coded numbers.
 - **UQ-05:** Visual metric composite weights require a hand-labeled set that does not yet exist. ISSUE-041 notes this and defers weight finalization.
-- **UQ-08:** Wireframe modality detection heuristic is not fully specified. ISSUE-005 resolves as "wireframe = screenshot for v1" and documents the limitation explicitly in code.
+- **UQ-08:** Wireframe modality detection was underspecified. ISSUE-005 resolves it with three-way detection: `detect_modality()` returns `screenshot`, `wireframe` or `sketch`, and the wireframe heuristic is documented with named thresholds in `src/vision/stage1_preprocessing.py`.
